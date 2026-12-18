@@ -1,11 +1,20 @@
 from datetime import datetime, timedelta
 from pathlib import Path
+from zoneinfo import ZoneInfo
+
 import requests
 import yfinance as yf
 from jinja2 import Template
 from playwright.sync_api import sync_playwright
 
+from tw_report import (
+    fetch_taifex_institutional_equiv,
+    fetch_taiex_summary,
+    get_expected_last_tw_date,
+)
+
 BASE_DIR = Path(__file__).resolve().parent
+TW_TZ = ZoneInfo("Asia/Taipei")
 WEEKDAYS_ZH = ["星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日"]
 
 # 若期交所夜盤暫時抓不到，可填這裡當備援；留 None 則走自動抓值
@@ -48,15 +57,22 @@ def fetch_us_indices():
 
     us_date = latest_dt.strftime("%m/%d") if latest_dt is not None else "--/--"
     prev_us_date = prev_dt.strftime("%m/%d") if prev_dt is not None else "--/--"
-    return cards, us_date, prev_us_date
+
+    # 台灣早上 07:30 預期看到剛收盤的美股交易日（排除週末）
+    now_tw = datetime.now(TW_TZ)
+    expected_us_date = (now_tw.date() - timedelta(days=1)).strftime("%m/%d")
+    us_is_closed = (latest_dt is not None) and (latest_dt.strftime("%m/%d") != expected_us_date)
+
+    return cards, us_date, prev_us_date, us_is_closed
 
 
 def fetch_twse_institutional():
     headers = {"User-Agent": "Mozilla/5.0"}
-    now = datetime.now()
+    now_tw = datetime.now(TW_TZ)
+    expected_tw_ymd = get_expected_last_tw_date(now_tw).replace("-", "")
 
     for offset in range(0, 10):
-        d = now - timedelta(days=offset)
+        d = now_tw - timedelta(days=offset)
         ymd = d.strftime("%Y%m%d")
         url = "https://www.twse.com.tw/rwd/zh/fund/BFI82U"
         resp = requests.get(
@@ -106,7 +122,9 @@ def fetch_twse_institutional():
         total = official_total if official_total is not None else round(sum(x["val"] for x in bars), 2)
         twse_date = payload.get("date", ymd)
         formatted_date = f"{twse_date[:4]}/{twse_date[4:6]}/{twse_date[6:8]}"
-        return bars, total, formatted_date
+        short_date = f"{twse_date[4:6]}/{twse_date[6:8]}"
+        inst_is_closed = twse_date < expected_tw_ymd
+        return bars, total, formatted_date, short_date, inst_is_closed
 
     raise RuntimeError("查無近 10 日上市三大法人資料")
 
@@ -123,7 +141,6 @@ def fetch_tx_night():
             "pct_str": f"{pct:+.2f}%",
             "note": TX_OVERRIDE["note"],
         }
-    # 期交所夜盤結構變動較頻密，建議改接群益/券商報價或手動填入 TX_OVERRIDE
     return {
         "contract": "TX 近月",
         "price": "N/A",
@@ -134,22 +151,77 @@ def fetch_tx_night():
     }
 
 
+def build_tw_index_context():
+    res = fetch_taiex_summary()
+    if not res.get("ok"):
+        return None
+    diff = res["diff"]
+    return {
+        "date": res["date"][5:].replace("-", "/"),
+        "price": f"{res['close']:,.2f}",
+        "diff": diff,
+        "diff_str": f"{diff:+,.2f}",
+        "pct_str": f"{abs(res['pct']):.2f}%",
+        "is_closed": res["is_closed"],
+    }
+
+
+def build_fut_inst_context():
+    res = fetch_taifex_institutional_equiv()
+    if not res.get("ok"):
+        return None
+
+    data = res["data"]
+    order = ["外資", "投信", "自營商"]
+    max_abs = max([abs(data[k]["eq_net"]) for k in order] + [1.0])
+
+    rows = []
+    total_eq = 0.0
+    notes = []
+    for name in order:
+        item = data[name]
+        eq_net = float(item["eq_net"])
+        total_eq += eq_net
+        rows.append({
+            "name": name,
+            "eq_net": eq_net,
+            "eq_diff": item["eq_diff"],
+            "width": round(min(45.0, abs(eq_net) / max_abs * 45.0), 2),
+        })
+        notes.append(f"{name} TX {item['TX']:+,}/MTX {item['MTX']:+,}/TMF {item['TMF']:+,}")
+
+    return {
+        "date": res["date"][5:].replace("-", "/"),
+        "is_closed": res["is_closed"],
+        "total_eq": round(total_eq, 1),
+        "rows": rows,
+        "detail_note": " ｜ ".join(notes),
+    }
+
+
 def build_report():
-    now = datetime.now()
-    us_stocks, us_date, prev_us_date = fetch_us_indices()
-    inst_bars, inst_total, inst_date = fetch_twse_institutional()
+    now_tw = datetime.now(TW_TZ)
+    us_stocks, us_date, prev_us_date, us_is_closed = fetch_us_indices()
+    inst_bars, inst_total, inst_date, inst_short_date, inst_is_closed = fetch_twse_institutional()
     futures = fetch_tx_night()
+    tw_index = build_tw_index_context()
+    fut_inst = build_fut_inst_context()
 
     data = {
-        "date": now.strftime("%Y.%m.%d"),
-        "date_slash": now.strftime("%Y/%m/%d"),
-        "weekday": WEEKDAYS_ZH[now.weekday()],
+        "date": now_tw.strftime("%Y.%m.%d"),
+        "date_slash": now_tw.strftime("%Y/%m/%d"),
+        "weekday": WEEKDAYS_ZH[now_tw.weekday()],
         "us_date": us_date,
         "prev_us_date": prev_us_date,
+        "us_is_closed": us_is_closed,
         "us_stocks": us_stocks,
+        "tw_index": tw_index,
         "futures": futures,
         "inst_bars": inst_bars,
-        "inst_total": round(sum(x["val"] for x in inst_bars), 2),
+        "inst_total": inst_total,
+        "inst_date": inst_short_date,
+        "inst_is_closed": inst_is_closed,
+        "fut_inst": fut_inst,
     }
 
     template_text = (BASE_DIR / "template.html").read_text(encoding="utf-8")

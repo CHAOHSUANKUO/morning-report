@@ -27,9 +27,24 @@
   .pct { font-size: 22px; font-weight: 800; }
   .up { color: #b81d38; }
   .down { color: #007d57; }
-  .price { font-size: 44px; font-weight: 900; color: #111; margin: 10px 0 8px; letter-spacing: -1px; }
-  .card-bottom { display: flex; justify-content: space-between; font-size: 16px; font-weight: bold; }
+  .price { font-size: 44px; font-weight: 900; color: #111; margin: 10px 0 8px; letter-spacing: -1px; font-variant-numeric: tabular-nums; }
+  .card-bottom { display: flex; justify-content: space-between; align-items: center; font-size: 16px; font-weight: bold; }
   .note { color: #666; font-weight: normal; }
+  .badge-closed {
+    display: inline-block; font-size: 12px; font-weight: 700;
+    background: #ece7ec; color: #4b003a; padding: 2px 8px; border-radius: 999px;
+  }
+
+  .tw-index-card {
+    background: white; border-radius: 16px; padding: 18px 26px; margin-top: 16px;
+    box-shadow: 0 4px 12px rgba(75,0,58,0.06);
+    display: flex; justify-content: space-between; align-items: center;
+  }
+  .tw-left .tw-title { font-size: 20px; font-weight: 900; color: #222; display: flex; align-items: center; gap: 8px; }
+  .tw-left .tw-sub { font-size: 13px; color: #666; margin-top: 4px; }
+  .tw-right { text-align: right; font-variant-numeric: tabular-nums; }
+  .tw-price { font-size: 38px; font-weight: 900; color: #111; margin-right: 12px; }
+  .tw-chg { font-size: 22px; font-weight: 900; }
 
   .futures-card {
     background: #fff9eb; border: 1.5px solid #e6d39c; border-radius: 16px;
@@ -39,7 +54,7 @@
   .f-title { font-size: 22px; font-weight: 900; color: #222; }
   .f-contract { font-size: 17px; color: #555; margin-left: 12px; font-weight: bold; }
   .f-date { font-size: 15px; color: #666; }
-  .f-mid { display: flex; align-items: baseline; gap: 18px; margin: 10px 0; }
+  .f-mid { display: flex; align-items: baseline; gap: 18px; margin: 10px 0; font-variant-numeric: tabular-nums; }
   .f-price { font-size: 48px; font-weight: 900; color: #111; }
   .f-sub { font-size: 15px; color: #666; }
   .f-diff { font-size: 26px; font-weight: 900; }
@@ -49,15 +64,16 @@
     background: white; border-radius: 16px; padding: 22px 26px; margin-top: 16px;
     box-shadow: 0 4px 12px rgba(75,0,58,0.06);
   }
-  .inst-top { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 14px; }
-  .inst-title { font-size: 22px; font-weight: 900; color: #222; }
-  .inst-total { font-size: 22px; font-weight: 900; }
+  .inst-top { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 14px; gap: 12px; }
+  .inst-title { font-size: 22px; font-weight: 900; color: #222; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+  .inst-total { font-size: 20px; font-weight: 900; white-space: nowrap; font-variant-numeric: tabular-nums; }
   .bar-row { display: flex; align-items: center; margin: 12px 0; }
   .bar-label { width: 130px; font-size: 20px; font-weight: 800; color: #222; }
   .bar-track { flex: 1; height: 26px; position: relative; display: flex; align-items: center; }
   .zero-line { position: absolute; left: 50%; top: -4px; bottom: -4px; width: 2px; background: #999; }
   .bar-fill { position: absolute; height: 24px; border-radius: 2px; }
-  .bar-val { width: 115px; text-align: right; font-size: 21px; font-weight: 800; }
+  .bar-val { width: 185px; text-align: right; font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .bar-delta { display: block; font-size: 12px; font-weight: 700; margin-top: 1px; }
   .inst-desc { font-size: 13px; color: #555; line-height: 1.5; margin-top: 14px; border-top: 1px solid #eee; padding-top: 10px; }
 
   .footer { text-align: center; font-size: 14px; color: #444; line-height: 1.7; padding: 14px 20px 24px; }
@@ -89,11 +105,36 @@
         <div class="price">{{ item.price }}</div>
         <div class="card-bottom">
           <span class="{{ 'up' if item.diff >= 0 else 'down' }}">{{ item.diff_str }} 點</span>
-          <span class="note">{{ us_date }} 美股收盤</span>
+          <span class="note">
+            {{ us_date }} 美股收盤
+            {% if us_is_closed %}<span class="badge-closed">休市</span>{% endif %}
+          </span>
         </div>
       </div>
       {% endfor %}
     </div>
+
+    {% if tw_index %}
+    <div class="tw-index-card">
+      <div class="tw-left">
+        <div class="tw-title">
+          <span>加權指數</span>
+          {% if tw_index.is_closed %}
+            <span class="badge-closed">休市｜前收 {{ tw_index.date }}</span>
+          {% else %}
+            <span class="note" style="font-size:13px;">{{ tw_index.date }} 收盤</span>
+          {% endif %}
+        </div>
+        <div class="tw-sub">TAIEX 集中市場收盤行情</div>
+      </div>
+      <div class="tw-right">
+        <span class="tw-price">{{ tw_index.price }}</span>
+        <span class="tw-chg {{ 'up' if tw_index.diff >= 0 else 'down' }}">
+          {{ tw_index.diff_str }} 點（{{ '▲' if tw_index.diff >= 0 else '▼' }} {{ tw_index.pct_str }}）
+        </span>
+      </div>
+    </div>
+    {% endif %}
 
     <div class="futures-card">
       <div class="f-top">
@@ -116,7 +157,10 @@
 
     <div class="inst-card">
       <div class="inst-top">
-        <div class="inst-title">上市三大法人買賣超</div>
+        <div class="inst-title">
+          <span>上市三大法人買賣超</span>
+          {% if inst_is_closed %}<span class="badge-closed">休市｜{{ inst_date }}</span>{% endif %}
+        </div>
         <div class="inst-total {{ 'up' if inst_total >= 0 else 'down' }}">
           合計{{ '買超' if inst_total >= 0 else '賣超' }} {{ "{:+.2f}".format(inst_total) }} 億元
         </div>
@@ -140,6 +184,45 @@
         統計含一般、零股及盤後定價，不含鉅額、拍賣、標購及投信當日綜合帳戶買賣金額。
       </div>
     </div>
+
+    {% if fut_inst %}
+    <div class="inst-card">
+      <div class="inst-top">
+        <div class="inst-title">
+          <span>三大法人期貨留倉（等值大台）</span>
+          {% if fut_inst.is_closed %}<span class="badge-closed">休市｜{{ fut_inst.date }}</span>{% endif %}
+        </div>
+        <div class="inst-total {{ 'up' if fut_inst.total_eq >= 0 else 'down' }}">
+          合計 {{ "{:+,.1f}".format(fut_inst.total_eq) }} 口
+        </div>
+      </div>
+      {% for r in fut_inst.rows %}
+      <div class="bar-row">
+        <div class="bar-label">{{ r.name }}</div>
+        <div class="bar-track">
+          <div class="zero-line"></div>
+          {% if r.eq_net >= 0 %}
+            <div class="bar-fill" style="left: 50%; width: {{ r.width }}%; background: #c51c39;"></div>
+          {% else %}
+            <div class="bar-fill" style="right: 50%; width: {{ r.width }}%; background: #007d57;"></div>
+          {% endif %}
+        </div>
+        <div class="bar-val {{ 'up' if r.eq_net >= 0 else 'down' }}">
+          {{ "{:+,.1f}".format(r.eq_net) }}
+          {% if r.eq_diff is not none %}
+            <span class="bar-delta {{ 'up' if r.eq_diff >= 0 else 'down' }}">
+              較前日 {{ "{:+,.1f}".format(r.eq_diff) }}
+            </span>
+          {% endif %}
+        </div>
+      </div>
+      {% endfor %}
+      <div class="inst-desc">
+        等值換算：大台(TX)=1.0、小台(MTX)=0.25、微台(TMF)=0.05。<br>
+        {{ fut_inst.detail_note }}
+      </div>
+    </div>
+    {% endif %}
 
     <div class="footer">
       {{ date_slash }} 07:30（台灣時間） ｜ 美股漲跌均與 {{ prev_us_date }} 同指數收盤比較<br>
