@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: "Microsoft JhengHei", "PingFang TC", sans-serif; }
+  body { width: 800px; background: #f6f3f6; }
+  .header {
+    background: linear-gradient(135deg, #4b003a 0%, #6b0047 100%);
+    color: white; padding: 28px 36px 40px;
+    display: flex; justify-content: space-between; align-items: flex-end;
+  }
+  .header .sub { font-size: 16px; letter-spacing: 2px; color: #e2b8d5; font-weight: bold; }
+  .header .title { font-size: 46px; font-weight: 900; margin-top: 4px; letter-spacing: 2px; }
+  .header .date-box { text-align: right; }
+  .header .date { font-size: 32px; font-weight: bold; letter-spacing: 1px; }
+  .header .meta { font-size: 16px; color: #f0d7e8; margin-top: 6px; }
+
+  .container { padding: 0 28px 24px; margin-top: -18px; }
+  .grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; }
+  .card {
+    background: white; border-radius: 16px; padding: 20px 24px;
+    box-shadow: 0 4px 12px rgba(75,0,58,0.06);
+  }
+  .card-top { display: flex; justify-content: space-between; align-items: center; }
+  .card-name { font-size: 22px; font-weight: 800; color: #222; }
+  .pct { font-size: 22px; font-weight: 800; }
+  .up { color: #b81d38; }
+  .down { color: #007d57; }
+  .price { font-size: 44px; font-weight: 900; color: #111; margin: 10px 0 8px; letter-spacing: -1px; }
+  .card-bottom { display: flex; justify-content: space-between; font-size: 16px; font-weight: bold; }
+  .note { color: #666; font-weight: normal; }
+
+  .futures-card {
+    background: #fff9eb; border: 1.5px solid #e6d39c; border-radius: 16px;
+    padding: 20px 26px; margin-top: 16px;
+  }
+  .f-top { display: flex; justify-content: space-between; align-items: baseline; }
+  .f-title { font-size: 22px; font-weight: 900; color: #222; }
+  .f-contract { font-size: 17px; color: #555; margin-left: 12px; font-weight: bold; }
+  .f-date { font-size: 15px; color: #666; }
+  .f-mid { display: flex; align-items: baseline; gap: 18px; margin: 10px 0; }
+  .f-price { font-size: 48px; font-weight: 900; color: #111; }
+  .f-sub { font-size: 15px; color: #666; }
+  .f-diff { font-size: 26px; font-weight: 900; }
+  .f-foot { font-size: 14px; color: #555; border-top: 1px solid #eadbb0; padding-top: 10px; }
+
+  .inst-card {
+    background: white; border-radius: 16px; padding: 22px 26px; margin-top: 16px;
+    box-shadow: 0 4px 12px rgba(75,0,58,0.06);
+  }
+  .inst-top { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 14px; }
+  .inst-title { font-size: 22px; font-weight: 900; color: #222; }
+  .inst-total { font-size: 22px; font-weight: 900; }
+  .bar-row { display: flex; align-items: center; margin: 12px 0; }
+  .bar-label { width: 130px; font-size: 20px; font-weight: 800; color: #222; }
+  .bar-track { flex: 1; height: 26px; position: relative; display: flex; align-items: center; }
+  .zero-line { position: absolute; left: 50%; top: -4px; bottom: -4px; width: 2px; background: #999; }
+  .bar-fill { position: absolute; height: 24px; border-radius: 2px; }
+  .bar-val { width: 115px; text-align: right; font-size: 21px; font-weight: 800; }
+  .inst-desc { font-size: 13px; color: #555; line-height: 1.5; margin-top: 14px; border-top: 1px solid #eee; padding-top: 10px; }
+
+  .footer { text-align: center; font-size: 14px; color: #444; line-height: 1.7; padding: 14px 20px 24px; }
+  .footer strong { color: #111; }
+</style>
+</head>
+<body>
+  <div class="header">
+    <div>
+      <div class="sub">MARKETS</div>
+      <div class="title">晨報</div>
+    </div>
+    <div class="date-box">
+      <div class="date">2026.12.19</div>
+      <div class="meta">星期六 ｜ 台股盤前 07:30</div>
+    </div>
+  </div>
+
+  <div class="container">
+    <div class="grid">
+      
+      <div class="card">
+        <div class="card-top">
+          <div class="card-name">道瓊工業</div>
+          <div class="pct up">
+            ▲ +1.39%
+          </div>
+        </div>
+        <div class="price">49,652.11</div>
+        <div class="card-bottom">
+          <span class="up">+678.32 點</span>
+          <span class="note">12/18 美股收盤</span>
+        </div>
+      </div>
+      
+      <div class="card">
+        <div class="card-top">
+          <div class="card-name">標普 500</div>
+          <div class="pct up">
+            ▲ +1.14%
+          </div>
+        </div>
+        <div class="price">7,278.76</div>
+        <div class="card-bottom">
+          <span class="up">+82.16 點</span>
+          <span class="note">12/18 美股收盤</span>
+        </div>
+      </div>
+      
+      <div class="card">
+        <div class="card-top">
+          <div class="card-name">NQ</div>
+          <div class="pct up">
+            ▲ +1.04%
+          </div>
+        </div>
+        <div class="price">24,674.17</div>
+        <div class="card-bottom">
+          <span class="up">+253.99 點</span>
+          <span class="note">12/18 美股收盤</span>
+        </div>
+      </div>
+      
+      <div class="card">
+        <div class="card-top">
+          <div class="card-name">費城半導體</div>
+          <div class="pct down">
+            ▼ -1.60%
+          </div>
+        </div>
+        <div class="price">10,017.15</div>
+        <div class="card-bottom">
+          <span class="down">-162.88 點</span>
+          <span class="note">12/18 美股收盤</span>
+        </div>
+      </div>
+      
+    </div>
+
+    <div class="futures-card">
+      <div class="f-top">
+        <div>
+          <span class="f-title">台指期近月夜盤</span>
+          <span class="f-contract">TX 近月</span>
+        </div>
+        <div class="f-date">歸屬交易日 2026/12/19</div>
+      </div>
+      <div class="f-mid">
+        <span class="f-price">N/A</span>
+        <span class="f-sub">最後成交 (點)</span>
+        <span class="f-diff up">+0 點</span>
+        <span class="f-diff up">
+          ▲ +0.00%
+        </span>
+      </div>
+      <div class="f-foot">夜盤未自動抓到，請設定 TX_OVERRIDE 或改接券商行情源</div>
+    </div>
+
+    <div class="inst-card">
+      <div class="inst-top">
+        <div class="inst-title">上市三大法人買賣超</div>
+        <div class="inst-total up">
+          合計買超 +214.70 億元
+        </div>
+      </div>
+      
+      <div class="bar-row">
+        <div class="bar-label">外資及陸資</div>
+        <div class="bar-track">
+          <div class="zero-line"></div>
+          
+            <div class="bar-fill" style="left: 50%; width: 45.0%; background: #c51c39;"></div>
+          
+        </div>
+        <div class="bar-val up">+207.71</div>
+      </div>
+      
+      <div class="bar-row">
+        <div class="bar-label">投信</div>
+        <div class="bar-track">
+          <div class="zero-line"></div>
+          
+            <div class="bar-fill" style="right: 50%; width: 2.34%; background: #007d57;"></div>
+          
+        </div>
+        <div class="bar-val down">-10.82</div>
+      </div>
+      
+      <div class="bar-row">
+        <div class="bar-label">自營商</div>
+        <div class="bar-track">
+          <div class="zero-line"></div>
+          
+            <div class="bar-fill" style="left: 50%; width: 3.86%; background: #c51c39;"></div>
+          
+        </div>
+        <div class="bar-val up">+17.81</div>
+      </div>
+      
+      <div class="inst-desc">
+        外資及陸資不含外資自營商，自營商含自行買賣與避險。合計按原始元數計算。<br>
+        統計含一般、零股及盤後定價，不含鉅額、拍賣、標購及投信當日綜合帳戶買賣金額。
+      </div>
+    </div>
+
+    <div class="footer">
+      2026/12/19 07:30（台灣時間） ｜ 美股漲跌均與 12/17 同指數收盤比較<br>
+      資料來源／證交所、期交所、Yahoo Finance<br>
+      <strong>以上資訊僅供參考，非個別投資建議。期貨交易具槓桿及風險，請審慎評估。</strong>
+    </div>
+  </div>
+</body>
+</html>
