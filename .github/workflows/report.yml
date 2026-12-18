@@ -48,3 +48,13 @@ jobs:
           git add -f "report_${TODAY}.png"
           git commit -m "Update morning report ${TODAY}" || echo "No changes to commit"
           git push
+
+      - name: Wait for GitHub Pages deployment
+        run: sleep 25
+
+      - name: Send report to LINE
+        env:
+          LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
+          LINE_USER_ID: ${{ secrets.LINE_USER_ID }}
+        run: |
+          python send_line.py
