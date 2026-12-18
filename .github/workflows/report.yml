@@ -41,10 +41,10 @@ jobs:
       - name: Save dated image and push to repo
         run: |
           TODAY=$(TZ=Asia/Taipei date +%Y-%m-%d)
-          cp morning_report.png "report_${TODAY}.png"
+          mv morning_report.png "report_${TODAY}.png"
           find . -maxdepth 1 -name "report_*.png" -mtime +3 -delete
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -f morning_report.png "report_*.png"
+          git add -f "report_${TODAY}.png"
           git commit -m "Update morning report ${TODAY}" || echo "No changes to commit"
           git push
