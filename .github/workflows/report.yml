@@ -14,6 +14,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          ref: main
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -38,24 +40,42 @@ jobs:
 
       - name: Generate morning report
         run: python make_report.py
+
       - name: Save dated image and push to repo
+        id: push_img
         run: |
+          set -e
           TODAY=$(TZ=Asia/Taipei date +%Y-%m-%d)
-          mv morning_report.png "report_${TODAY}.png"
-          find . -maxdepth 1 -name "report_*.png" -mtime +3 -delete
+          FILE="report_${TODAY}.png"
+          cp morning_report.png "$FILE"
+
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add -f "report_${TODAY}.png"
-          git commit -m "Update morning report ${TODAY}" || echo "No changes to commit"
-          git pull --rebase --autostash origin main
-          git push
+
+          git fetch origin main
+          git checkout -B main origin/main
+          cp morning_report.png "$FILE"
+
+          git add -f "$FILE" morning_report.png
+          if ! git diff --cached --quiet; then
+            git commit -m "Update morning report ${TODAY}"
+            git push origin main
+          else
+            echo "No changes to commit"
+          fi
+
+          SHA=$(git rev-parse --short HEAD)
+          echo "sha=${SHA}" >> "$GITHUB_OUTPUT"
+          echo "file=${FILE}" >> "$GITHUB_OUTPUT"
 
       - name: Wait for GitHub Pages deployment
-        run: sleep 25
+        run: sleep 40
 
       - name: Send report to LINE
         env:
           LINE_CHANNEL_ACCESS_TOKEN: ${{ secrets.LINE_CHANNEL_ACCESS_TOKEN }}
           LINE_USER_ID: ${{ secrets.LINE_USER_ID }}
+          REPORT_FILE: ${{ steps.push_img.outputs.file }}
+          REPORT_SHA: ${{ steps.push_img.outputs.sha }}
         run: |
           python send_line.py
