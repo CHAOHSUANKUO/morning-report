@@ -47,6 +47,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git add -f "report_${TODAY}.png"
           git commit -m "Update morning report ${TODAY}" || echo "No changes to commit"
+          git pull --rebase --autostash origin main
           git push
 
       - name: Wait for GitHub Pages deployment
