@@ -1,9 +1,12 @@
+import json
+import re
 from datetime import datetime, timedelta
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import requests
 import yfinance as yf
+from bs4 import BeautifulSoup
 from jinja2 import Template
 from playwright.sync_api import sync_playwright
 
@@ -17,8 +20,29 @@ BASE_DIR = Path(__file__).resolve().parent
 TW_TZ = ZoneInfo("Asia/Taipei")
 WEEKDAYS_ZH = ["星期一", "星期二", "星期三", "星期四", "星期五", "星期六", "星期日"]
 
-# 若期交所夜盤暫時抓不到，可填這裡當備援；留 None 則走自動抓值
-TX_OVERRIDE = None  # 例如: {"contract": "TX 2027年1月", "price": "40,075", "diff": 1538, "pct": 3.99, "note": "夜盤備援數據"}
+TX_OVERRIDE = None
+TX_CACHE_PATH = BASE_DIR / "tx_night_cache.json"
+
+
+def _prev_trading_day(d):
+    prev = d - timedelta(days=1)
+    while prev.weekday() >= 5:  # 跳過週六、週日
+        prev -= timedelta(days=1)
+    return prev
+
+
+def _parse_taifex_signed_number(text: str) -> float | None:
+    cleaned = (
+        str(text)
+        .replace(",", "")
+        .replace("▲", "+")
+        .replace("▼", "-")
+        .replace("＋", "+")
+        .replace("－", "-")
+        .strip()
+    )
+    m = re.search(r"[+-]?\d+(?:\.\d+)?", cleaned)
+    return float(m.group(0)) if m else None
 
 
 def fetch_us_indices():
@@ -58,9 +82,8 @@ def fetch_us_indices():
     us_date = latest_dt.strftime("%m/%d") if latest_dt is not None else "--/--"
     prev_us_date = prev_dt.strftime("%m/%d") if prev_dt is not None else "--/--"
 
-    # 台灣早上 07:30 預期看到剛收盤的美股交易日（排除週末）
     now_tw = datetime.now(TW_TZ)
-    expected_us_date = (now_tw.date() - timedelta(days=1)).strftime("%m/%d")
+    expected_us_date = _prev_trading_day(now_tw.date()).strftime("%m/%d")
     us_is_closed = (latest_dt is not None) and (latest_dt.strftime("%m/%d") != expected_us_date)
 
     return cards, us_date, prev_us_date, us_is_closed
@@ -75,15 +98,20 @@ def fetch_twse_institutional():
         d = now_tw - timedelta(days=offset)
         ymd = d.strftime("%Y%m%d")
         url = "https://www.twse.com.tw/rwd/zh/fund/BFI82U"
-        resp = requests.get(
-            url,
-            params={"response": "json", "dayDate": ymd, "type": "day"},
-            headers=headers,
-            timeout=10,
-        )
-        if not resp.ok:
+        try:
+            resp = requests.get(
+                url,
+                params={"response": "json", "dayDate": ymd, "type": "day"},
+                headers=headers,
+                timeout=10,
+            )
+            if not resp.ok:
+                continue
+            payload = resp.json()
+        except Exception as e:
+            print(f"[WARN] TWSE BFI82U {ymd} 抓取/解析失敗: {e}")
             continue
-        payload = resp.json()
+
         if payload.get("stat") != "OK":
             continue
         rows = payload.get("data") or []
@@ -129,7 +157,83 @@ def fetch_twse_institutional():
     raise RuntimeError("查無近 10 日上市三大法人資料")
 
 
-def fetch_tx_night():
+def _load_tx_cache():
+    if not TX_CACHE_PATH.exists():
+        return None
+    try:
+        data = json.loads(TX_CACHE_PATH.read_text(encoding="utf-8"))
+        if data.get("price") is not None:
+            return data
+    except Exception:
+        return None
+    return None
+
+
+def _save_tx_cache(payload: dict):
+    try:
+        TX_CACHE_PATH.write_text(
+            json.dumps(payload, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+    except Exception as e:
+        print(f"[WARN] 寫入 tx_night_cache.json 失敗: {e}")
+
+
+def fetch_taifex_tx_night_report(query_date_slash: str):
+    url = "https://www.taifex.com.tw/cht/3/futDailyMarketReport"
+    headers = {"User-Agent": "Mozilla/5.0", "Referer": url}
+    payload = {
+        "queryType": "2",
+        "marketCode": "1",
+        "commodity_id": "TX",
+        "queryDate": query_date_slash,
+        "MarketCode": "1",
+        "commodity_idt": "TX",
+    }
+
+    resp = requests.post(url, data=payload, headers=headers, timeout=15)
+    resp.raise_for_status()
+
+    soup = BeautifulSoup(resp.text, "html.parser")
+    table = soup.find("table", class_=re.compile("table_f|table_a")) or soup.find("table")
+    if not table:
+        return None
+
+    rows = []
+    for tr in table.find_all("tr"):
+        cols = [td.get_text(" ", strip=True) for td in tr.find_all(["th", "td"])]
+        if len(cols) >= 8 and cols[0].strip() == "TX" and "/" not in cols[1]:
+            rows.append(cols)
+
+    if not rows:
+        return None
+
+    near = rows[0]
+    raw_close = near[5].replace(",", "").strip()
+    if raw_close in ("", "-"):
+        return None
+    close_val = float(raw_close)
+
+    diff_val = _parse_taifex_signed_number(near[6]) or 0.0
+    pct_val = _parse_taifex_signed_number(near[7].replace("%", ""))
+    if pct_val is None:
+        denom = close_val - diff_val
+        pct_val = (diff_val / denom * 100) if denom else 0.0
+
+    return {
+        "contract": f"TX {near[1].strip()}",
+        "price": f"{close_val:,.0f}",
+        "diff": diff_val,
+        "diff_str": f"{diff_val:+,.0f}",
+        "pct_str": f"{pct_val:+.2f}%",
+        "source_date": query_date_slash,
+        "is_fallback": False,
+        "status_label": "盤後收盤",
+        "note": f"TAIFEX 盤後（{query_date_slash}）",
+    }
+
+
+def fetch_tx_night(report_date_slash: str):
     if TX_OVERRIDE:
         diff = TX_OVERRIDE["diff"]
         pct = TX_OVERRIDE["pct"]
@@ -139,15 +243,57 @@ def fetch_tx_night():
             "diff": diff,
             "diff_str": f"{diff:+,}",
             "pct_str": f"{pct:+.2f}%",
+            "source_date": report_date_slash,
+            "is_fallback": True,
+            "status_label": "手動覆蓋",
             "note": TX_OVERRIDE["note"],
         }
+
+    # 直接查當天日期（例如 2026/12/21）
+    try:
+        res = fetch_taifex_tx_night_report(report_date_slash)
+        if res and res.get("price"):
+            _save_tx_cache({
+                "contract": res["contract"],
+                "price": float(str(res["price"]).replace(",", "")),
+                "diff": res["diff"],
+                "pct": float(str(res["pct_str"]).replace("%", "")),
+                "bar_date": report_date_slash,
+                "updated_at": datetime.now(TW_TZ).isoformat(timespec="seconds"),
+            })
+            return res
+    except Exception as e:
+        print(f"[WARN] 期交所夜盤 {report_date_slash} 抓取失敗: {e}")
+
+    # 當天還沒出表時，退回快取並明確標示（不偷偷混成當天資料）
+    cached = _load_tx_cache()
+    if cached:
+        last_close = float(cached["price"])
+        diff = float(cached.get("diff", 0))
+        pct = float(cached.get("pct", 0.0))
+        ref_date = cached.get("bar_date") or cached.get("updated_at", "")[:16]
+        return {
+            "contract": cached.get("contract", "TX 近月"),
+            "price": f"{last_close:,.0f}",
+            "diff": diff,
+            "diff_str": f"{diff:+,.0f}",
+            "pct_str": f"{pct:+.2f}%",
+            "source_date": ref_date,
+            "is_fallback": True,
+            "status_label": "沿用快取",
+            "note": f"{report_date_slash} 尚未出表，沿用快取（{ref_date}）",
+        }
+
     return {
         "contract": "TX 近月",
         "price": "N/A",
         "diff": 0,
         "diff_str": "+0",
         "pct_str": "+0.00%",
-        "note": "夜盤未自動抓到，請設定 TX_OVERRIDE 或改接券商行情源",
+        "source_date": report_date_slash,
+        "is_fallback": True,
+        "status_label": "未出表",
+        "note": f"{report_date_slash} 夜盤尚未出表",
     }
 
 
@@ -201,16 +347,19 @@ def build_fut_inst_context():
 
 def build_report():
     now_tw = datetime.now(TW_TZ)
+    report_date_slash = now_tw.strftime("%Y/%m/%d")
+
     us_stocks, us_date, prev_us_date, us_is_closed = fetch_us_indices()
     inst_bars, inst_total, inst_date, inst_short_date, inst_is_closed = fetch_twse_institutional()
-    futures = fetch_tx_night()
+    futures = fetch_tx_night(report_date_slash)
     tw_index = build_tw_index_context()
     fut_inst = build_fut_inst_context()
 
     data = {
         "date": now_tw.strftime("%Y.%m.%d"),
-        "date_slash": now_tw.strftime("%Y/%m/%d"),
+        "date_slash": report_date_slash,
         "weekday": WEEKDAYS_ZH[now_tw.weekday()],
+        "generated_at": now_tw.strftime("%Y/%m/%d %H:%M"),
         "us_date": us_date,
         "prev_us_date": prev_us_date,
         "us_is_closed": us_is_closed,
@@ -235,7 +384,10 @@ def build_report():
         page.screenshot(path=str(BASE_DIR / "morning_report.png"), full_page=True)
         browser.close()
 
-    print(f"完成！法人資料日期：{inst_date}，已產出 morning_report.png")
+    print(
+        f"完成！早報日期：{report_date_slash} ｜ 美股：{us_date} ｜ "
+        f"夜盤：{futures['contract']} {futures['price']} ({futures['status_label']}, {futures['source_date']})"
+    )
 
 
 if __name__ == "__main__":
